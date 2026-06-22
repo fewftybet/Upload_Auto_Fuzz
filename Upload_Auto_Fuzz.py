@@ -809,7 +809,7 @@ class ConfigFileStrategy(FuzzStrategy):
         content_match = safe_regex_search(
             r'(Content-Type:[^\r\n]*\r\n\r\n)(.*?)(?:\r\n--|\Z)',
             template,
-            re.DOTALL
+            default=None
         )
 
         for config_file in self.CONFIG_FILES:
@@ -847,7 +847,7 @@ class WebShellContentStrategy(FuzzStrategy):
         content_match = safe_regex_search(
             r'(Content-Type:[^\r\n]*\r\n\r\n)(.*?)(?:\r\n--|\Z)',
             template,
-            re.DOTALL
+            default=None
         )
 
         if not content_match:
@@ -1051,12 +1051,12 @@ class PayloadFactory(object):
 
         if not filename:
             Logger.error("无法从模板中提取文件名")
-            return [template]
+            return [(template, 'unknown')]
 
         Logger.info("正在为 {} (扩展名: {}) 生成 payload".format(filename, extension))
 
         seen_hashes = set()
-        payloads = []
+        payloads = []  # list of (payload_text, strategy_name)
 
         for name, strategy in self._strategies.items():
             if not self.config.is_strategy_enabled(strategy.category):
@@ -1073,7 +1073,7 @@ class PayloadFactory(object):
                         continue
 
                     seen_hashes.add(payload_hash)
-                    payloads.append(payload)
+                    payloads.append((payload, name))
 
                     if len(payloads) >= self.config.max_payloads:
                         Logger.warn("已达到 payload 数量上限: {}".format(self.config.max_payloads))
@@ -1535,22 +1535,38 @@ def main():
     Logger.info("共生成 {} 个 payload".format(len(payloads)))
 
     if args.dry_run:
-        Logger.info("试运行模式 - 仅打印 payload，不发送请求")
+        Logger.info("试运行模式 - 仅打印 payload 摘要，不发送请求")
         print()
-        display_count = 10
-        for i, payload in enumerate(payloads[:display_count]):
-            print("\033[33m--- Payload {} ---\033[0m".format(i + 1))
-            print(payload[:500] + "..." if len(payload) > 500 else payload)
-            print()
-        if len(payloads) > display_count:
-            remaining = payloads[display_count:]
-            dry_run_file = os.path.join(output_dir, 'payloads_dry_run.txt')
-            with open(dry_run_file, 'w', encoding='utf-8') as f:
-                for i, payload in enumerate(remaining):
-                    f.write("--- Payload {} ---\n".format(i + 1))
-                    f.write(payload + "\n\n")
-            Logger.info("终端已显示前 {} 个 payload，剩余 {} 个已保存至: {}".format(
-                display_count, len(remaining), dry_run_file))
+
+        # Build strategy summary
+        strategy_counts = {}
+        strategy_descs = {}
+        for name, strategy in factory._strategies.items():
+            strategy_descs[name] = strategy.description
+
+        for payload_text, strategy_name in payloads:
+            if strategy_name not in strategy_counts:
+                strategy_counts[strategy_name] = 0
+            strategy_counts[strategy_name] += 1
+
+        # Print summary table
+        print("\033[36m{:<25s} {:>6s}  {}\033[0m".format("策略名称", "数量", "修改规则"))
+        print("-" * 80)
+        for name, count in sorted(strategy_counts.items(), key=lambda x: -x[1]):
+            desc = strategy_descs.get(name, '')
+            print("  \033[33m{:<23s}\033[0m {:>6d}  {}".format(name, count, desc))
+        print("-" * 80)
+        print("  \033[32m总计: {} 个 payload\033[0m".format(len(payloads)))
+
+        # Save all payloads to file
+        dry_run_file = os.path.join(output_dir, 'payloads_dry_run.txt')
+        with open(dry_run_file, 'w', encoding='utf-8') as f:
+            f.write("Upload Auto Fuzz - 试运行 Payload 列表\n")
+            f.write("=" * 60 + "\n\n")
+            for i, (payload_text, strategy_name) in enumerate(payloads):
+                f.write("--- Payload #{} | 策略: {} ---\n".format(i + 1, strategy_name))
+                f.write(payload_text + "\n\n")
+        Logger.info("全部 payload 已保存至: {}".format(dry_run_file))
         return
 
     # Parse the raw request
@@ -1595,7 +1611,7 @@ def main():
         sys.stdout.flush()
 
     # Send payloads
-    for i, payload in enumerate(payloads):
+    for i, (payload, strategy_name) in enumerate(payloads):
         # Normalize payload line endings to \r\n for HTTP compliance
         payload_crlf = payload.replace('\r\n', '\n').replace('\n', '\r\n')
 
@@ -1644,8 +1660,8 @@ def main():
             with open(debug_response_file, 'a', encoding='utf-8') as f:
                 _, ext, _ = extract_filename_parts(payload)
                 f.write("=" * 60 + "\n")
-                f.write("Payload #{} | ext: {} | status: {} | code: {} | length: {} | indication: {}\n".format(
-                    i + 1, ext or '?', result['status'], result['status_code'],
+                f.write("Payload #{} | 策略: {} | ext: {} | status: {} | code: {} | length: {} | indication: {}\n".format(
+                    i + 1, strategy_name, ext or '?', result['status'], result['status_code'],
                     result['length'], result['indication']
                 ))
                 f.write("-- Request Payload --\n")
@@ -1660,7 +1676,7 @@ def main():
         # Check for interesting results
         indication = result['indication']
         if indication in ('LIKELY_SUCCESS', 'REDIRECT'):
-            interesting_payloads.append((result, payload))
+            interesting_payloads.append((result, payload, strategy_name))
 
         # Update progress bar
         print_progress(i + 1, total)
@@ -1695,16 +1711,16 @@ def main():
             f.write("=" * 60 + "\n")
             f.write("目标: {} {}\n".format(method, url))
             f.write("可疑结果数: {}\n\n".format(len(interesting_payloads)))
-            for idx, (r, payload_text) in enumerate(interesting_payloads):
-                f.write("--- Payload #{} | 状态码: {} | 长度: {} | 判定: {} ---\n".format(
-                    idx + 1, r['status_code'], r['length'], r['indication']
+            for idx, (r, payload_text, sname) in enumerate(interesting_payloads):
+                f.write("--- Payload #{} | 策略: {} | 状态码: {} | 长度: {} | 判定: {} ---\n".format(
+                    idx + 1, sname, r['status_code'], r['length'], r['indication']
                 ))
                 f.write(payload_text + "\n\n")
         print("\n\033[32m发现 {} 个可疑绕过，已保存至: {}\033[0m".format(
             len(interesting_payloads), success_file))
-        for idx, (r, _) in enumerate(interesting_payloads):
-            print("  #{}: 状态码 {} | 长度 {} | {}".format(
-                idx + 1, r['status_code'], r['length'], r['indication']
+        for idx, (r, _, sname) in enumerate(interesting_payloads):
+            print("  #{}: [{}] 状态码 {} | 长度 {} | {}".format(
+                idx + 1, sname, r['status_code'], r['length'], r['indication']
             ))
 
     # Write output file if requested
@@ -1727,9 +1743,9 @@ def main():
 
                 if interesting_payloads:
                     f.write("\n可疑绕过 Payload:\n")
-                    for idx, (r, payload_text) in enumerate(interesting_payloads):
-                        f.write("\n--- #{} | 状态码: {} | 长度: {} | 判定: {} ---\n".format(
-                            idx + 1, r['status_code'], r['length'], r['indication']
+                    for idx, (r, payload_text, sname) in enumerate(interesting_payloads):
+                        f.write("\n--- #{} | 策略: {} | 状态码: {} | 长度: {} | 判定: {} ---\n".format(
+                            idx + 1, sname, r['status_code'], r['length'], r['indication']
                         ))
                         f.write(payload_text + "\n")
 
