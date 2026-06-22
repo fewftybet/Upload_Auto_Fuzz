@@ -1,6 +1,9 @@
 # Output
 output/
 
+# Old monolithic script (replaced by modular structure)
+Upload_Auto_Fuzz.py
+
 # Python
 __pycache__/
 *.py[cod]

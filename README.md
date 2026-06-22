@@ -2,6 +2,55 @@
 
 文件上传漏洞自动化 Fuzz 测试工具，通过智能生成变异 Payload 对目标上传接口进行批量测试，快速发现绕过姿势。
 
+## 项目结构
+
+```
+Upload_Auto_Fuzz-main/
+├── main.py                          # 入口程序
+├── input/                            # 输入文件目录
+│   ├── request.txt                   # 原始 HTTP 请求
+│   └── payload.txt                   # 上传部分模板
+├── output/                           # 输出目录 (自动创建)
+├── upload_fuzz/                      # 核心模块包
+│   ├── __init__.py
+│   ├── core/                         # 核心模块
+│   │   ├── __init__.py
+│   │   ├── logger.py                 # 日志输出
+│   │   ├── config.py                 # 配置管理
+│   │   └── factory.py                # Payload 工厂
+│   ├── strategies/                   # Fuzz 策略模块
+│   │   ├── __init__.py
+│   │   ├── base.py                   # 策略基类
+│   │   ├── suffix.py                 # 后缀绕过
+│   │   ├── content_disposition.py    # Content-Disposition 变异
+│   │   ├── content_type.py           # Content-Type 伪造
+│   │   ├── windows_features.py       # Windows 特性
+│   │   ├── linux_features.py         # Linux 特性
+│   │   ├── magic_bytes.py            # Magic Bytes
+│   │   ├── null_byte.py              # 空字节注入
+│   │   ├── encoding.py              # 编码绕过
+│   │   ├── waf_bypass.py             # WAF 绕过
+│   │   ├── config_files.py           # 配置文件上传
+│   │   ├── webshell_content.py       # WebShell 内容
+│   │   ├── special_chars.py          # 特殊字符
+│   │   ├── case_variation.py         # 大小写变换
+│   │   └── double_extension.py       # 双扩展名
+│   ├── http/                          # HTTP 模块
+│   │   ├── __init__.py
+│   │   ├── parser.py                 # 请求解析
+│   │   └── sender.py                 # 请求发送
+│   ├── analysis/                      # 分析模块
+│   │   ├── __init__.py
+│   │   └── analyzer.py              # 响应分析
+│   └── utils/                         # 工具模块
+│       ├── __init__.py
+│       ├── constants.py              # 常量定义
+│       └── helpers.py                # 工具函数
+├── README.md
+├── .gitignore
+└── requirements.txt
+```
+
 ## 功能特性
 
 - **14 种 Fuzz 策略**：后缀绕过、Content-Disposition 变异、Content-Type 伪造、大小写变换、双扩展名、空字节注入、特殊字符、编码绕过、WAF 绕过、Magic Bytes、Windows/Linux 特性、配置文件、WebShell 内容等
@@ -10,18 +59,19 @@
 - **进度条显示**：简洁的终端输出，进度条 + 错误计数
 - **调试模式**：自动保存前 5 个响应包用于排查问题
 - **结果自动保存**：疑似绕过的 Payload 保存到 `output/` 目录
+- **模块化架构**：低耦合设计，策略可独立扩展
 
 ## 安装
 
 ```bash
-pip install requests
+pip install -r requirements.txt
 ```
 
 ## 快速开始
 
 ### 1. 准备请求文件
 
-从 Burp Suite 或浏览器抓包，将原始 HTTP 请求保存为 `request.txt`：
+从 Burp Suite 或浏览器抓包，将原始 HTTP 请求保存为 `input/request.txt`：
 
 ```
 POST /upload.php HTTP/1.1
@@ -38,7 +88,7 @@ Content-Type: text/php
 
 ### 2. 准备 Payload 模板
 
-将上传部分的 multipart 内容保存为 `payload.txt`：
+将上传部分的 multipart 内容保存为 `input/payload.txt`：
 
 ```
 Content-Disposition: form-data; name="file"; filename="test.php"
@@ -50,11 +100,11 @@ Content-Type: text/php
 ### 3. 运行
 
 ```bash
-# 使用默认文件 (request.txt + payload.txt)
-python3 Upload_Auto_Fuzz.py
+# 使用默认文件 (input/request.txt + input/payload.txt)
+python3 main.py
 
 # 指定文件
-python3 Upload_Auto_Fuzz.py -r myreq.txt -p mypay.txt
+python3 main.py -r myreq.txt -p mypay.txt
 ```
 
 ## 使用说明
@@ -63,8 +113,8 @@ python3 Upload_Auto_Fuzz.py -r myreq.txt -p mypay.txt
 
 | 参数 | 缩写 | 说明 | 默认值 |
 |------|------|------|--------|
-| `--request` | `-r` | 原始 HTTP 请求文件路径 | `request.txt` |
-| `--payload` | `-p` | 上传部分模板文件路径 | `payload.txt` |
+| `--request` | `-r` | 原始 HTTP 请求文件路径 | `input/request.txt` |
+| `--payload` | `-p` | 上传部分模板文件路径 | `input/payload.txt` |
 | `--languages` | `-l` | 目标后端语言 (php/asp/aspx/jsp) | 全部 |
 | `--output` | `-o` | 测试结果输出文件 | 仅终端显示 |
 | `--proxy` | | 代理地址 | 无 |
@@ -82,34 +132,34 @@ python3 Upload_Auto_Fuzz.py -r myreq.txt -p mypay.txt
 
 ```bash
 # 基本用法
-python3 Upload_Auto_Fuzz.py
+python3 main.py
 
 # 指定请求和 Payload 文件
-python3 Upload_Auto_Fuzz.py -r myreq.txt -p mypay.txt
+python3 main.py -r myreq.txt -p mypay.txt
 
 # 仅测试 PHP
-python3 Upload_Auto_Fuzz.py -l php
+python3 main.py -l php
 
 # 通过代理发送 (Burp Suite)
-python3 Upload_Auto_Fuzz.py --proxy http://127.0.0.1:8080
+python3 main.py --proxy http://127.0.0.1:8080
 
 # 限制数量 + 请求间隔
-python3 Upload_Auto_Fuzz.py --max-payloads 100 --delay 0.5
+python3 main.py --max-payloads 100 --delay 0.5
 
 # 仅生成 Payload 不发送 (试运行)
-python3 Upload_Auto_Fuzz.py --dry-run
+python3 main.py --dry-run
 
 # 仅启用 Content-Type 和后缀策略
-python3 Upload_Auto_Fuzz.py --enable-strategies content_type suffix
+python3 main.py --enable-strategies content_type suffix
 
 # 禁用特定策略
-python3 Upload_Auto_Fuzz.py --disable-strategies webshell_content
+python3 main.py --disable-strategies webshell_content
 
 # 结果输出到文件
-python3 Upload_Auto_Fuzz.py -o output/result.txt
+python3 main.py -o output/result.txt
 
 # 详细模式
-python3 Upload_Auto_Fuzz.py -v
+python3 main.py -v
 ```
 
 ### 14 种 Fuzz 策略
@@ -139,7 +189,7 @@ python3 Upload_Auto_Fuzz.py -v
 |------|------|
 | `output/debug_responses.txt` | 前 5 个请求的完整响应包 (用于调试) |
 | `output/payloads_success.txt` | 疑似绕过的 Payload 详情 |
-| `output/payloads_dry_run.txt` | 试运行模式下生成的 Payload (第 11 个起) |
+| `output/payloads_dry_run.txt` | 试运行模式下生成的全部 Payload |
 
 ### 响应判定
 
@@ -153,6 +203,15 @@ python3 Upload_Auto_Fuzz.py -v
 | `CLIENT_ERROR` | 客户端错误 |
 | `UNCLEAR` | 无法判定 |
 | `No response` | 无响应 |
+
+## 扩展策略
+
+新增策略只需：
+
+1. 在 `upload_fuzz/strategies/` 下创建新文件
+2. 继承 `FuzzStrategy` 基类，实现 `generate()` 方法
+3. 在 `upload_fuzz/strategies/__init__.py` 中导入
+4. 在 `upload_fuzz/core/factory.py` 的 `_register_default_strategies` 中注册
 
 ## 注意事项
 
