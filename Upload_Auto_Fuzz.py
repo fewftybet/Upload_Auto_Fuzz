@@ -1689,19 +1689,57 @@ def main():
     print('\n')
     print("=" * 70)
     Logger.info("Fuzz 测试完成!")
-    Logger.info("共发送 {} 个 payload (失败: {})".format(len(results), error_count))
+    Logger.info("共发送 {} 个 payload (请求失败: {})".format(len(results), error_count))
     if debug_saved > 0:
         Logger.info("调试响应包已保存至: {} (前 {} 个)".format(debug_response_file, debug_saved))
 
-    # Count by indication
-    indication_counts = {}
+    # Build strategy summary for fuzz results
+    strategy_stats = {}
+    strategy_descs = {}
+    for name, strategy in factory._strategies.items():
+        strategy_descs[name] = strategy.description
+
+    for payload_text, strategy_name in payloads:
+        if strategy_name not in strategy_stats:
+            strategy_stats[strategy_name] = {'total': 0, 'success': 0, 'fail': 0, 'other': 0}
+        strategy_stats[strategy_name]['total'] += 1
+
+    for idx, (r, payload_text, sname) in enumerate(interesting_payloads):
+        if sname in strategy_stats:
+            strategy_stats[sname]['success'] += 1
+
     for r in results:
         ind = r['indication']
-        indication_counts[ind] = indication_counts.get(ind, 0) + 1
+        # Find the strategy for this result index
+        if r['index'] - 1 < len(payloads):
+            _, sname = payloads[r['index'] - 1]
+        else:
+            sname = 'unknown'
+        if sname in strategy_stats:
+            if ind == 'LIKELY_FAIL':
+                strategy_stats[sname]['fail'] += 1
+            elif ind not in ('LIKELY_SUCCESS', 'REDIRECT'):
+                strategy_stats[sname]['other'] += 1
 
-    print("\n\033[36m结果统计:\033[0m")
-    for ind, count in sorted(indication_counts.items(), key=lambda x: -x[1]):
-        print("  {:20s}: {}".format(ind, count))
+    # Print strategy summary table
+    print("\n\033[36m{:<22s} {:>5s} {:>5s} {:>5s}  {}\033[0m".format(
+        "策略", "总数", "成功", "失败", "修改规则"))
+    print("-" * 80)
+    for name in sorted(strategy_stats.keys(), key=lambda x: strategy_stats[x]['success'], reverse=True):
+        s = strategy_stats[name]
+        desc = strategy_descs.get(name, '')
+        if s['success'] > 0:
+            color = '\033[32m'
+        elif s['total'] == s['fail']:
+            color = '\033[31m'
+        else:
+            color = '\033[33m'
+        print("  {}{:<20s}\033[0m {:>5d} {:>5d} {:>5d}  {}".format(
+            color, name, s['total'], s['success'], s['fail'], desc))
+    print("-" * 80)
+    total_success = sum(s['success'] for s in strategy_stats.values())
+    total_all = sum(s['total'] for s in strategy_stats.values())
+    print("  \033[32m总计: {} 个 payload, {} 个疑似绕过\033[0m".format(total_all, total_success))
 
     # Save interesting payloads to file
     if interesting_payloads:
@@ -1712,16 +1750,11 @@ def main():
             f.write("目标: {} {}\n".format(method, url))
             f.write("可疑结果数: {}\n\n".format(len(interesting_payloads)))
             for idx, (r, payload_text, sname) in enumerate(interesting_payloads):
-                f.write("--- Payload #{} | 策略: {} | 状态码: {} | 长度: {} | 判定: {} ---\n".format(
-                    idx + 1, sname, r['status_code'], r['length'], r['indication']
+                f.write("--- 策略: {} | 状态码: {} | 长度: {} | 判定: {} ---\n".format(
+                    sname, r['status_code'], r['length'], r['indication']
                 ))
                 f.write(payload_text + "\n\n")
-        print("\n\033[32m发现 {} 个可疑绕过，已保存至: {}\033[0m".format(
-            len(interesting_payloads), success_file))
-        for idx, (r, _, sname) in enumerate(interesting_payloads):
-            print("  #{}: [{}] 状态码 {} | 长度 {} | {}".format(
-                idx + 1, sname, r['status_code'], r['length'], r['indication']
-            ))
+        Logger.info("可疑绕过 Payload 已保存至: {}".format(success_file))
 
     # Write output file if requested
     if args.output:
