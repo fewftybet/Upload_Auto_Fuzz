@@ -127,6 +127,9 @@ python3 main.py -r myreq.txt -p mypay.txt
 | `--disable-strategies` | | 禁用指定策略 | 无 |
 | `--follow-redirects` | | 跟随 HTTP 重定向 | 否 |
 | `--verbose` | `-v` | 详细输出 | 否 |
+| `--race-mode` | | 条件竞争模式（Pass-18） | 否 |
+| `--race-threads` | | 条件竞争并发线程数 | 20 |
+| `--race-rounds` | | 条件竞争上传轮数 | 50 |
 
 ### 使用示例
 
