@@ -28,7 +28,7 @@ from upload_fuzz.core.config import FuzzConfig
 from upload_fuzz.core.factory import PayloadFactory
 from upload_fuzz.http.parser import parse_raw_request, find_upload_part_in_request
 from upload_fuzz.http.sender import send_request
-from upload_fuzz.analysis.analyzer import analyze_response
+from upload_fuzz.analysis.analyzer import ResponseAnalyzer
 from upload_fuzz.utils.helpers import extract_filename_parts
 from upload_fuzz.utils.constants import VERSION, MAX_PAYLOADS_DEFAULT
 
@@ -245,6 +245,32 @@ def main():
     interesting_payloads = []  # (result, payload_text, strategy_name)
     error_count = 0
 
+    # Initialize response analyzer with baseline
+    analyzer = ResponseAnalyzer()
+    Logger.info("正在获取基线响应...")
+
+    # Send baseline request with a normal file to establish page baseline
+    content_type_header = headers_clean.get('Content-Type', headers_clean.get('content-type', ''))
+    baseline_boundary = None
+    if 'boundary=' in content_type_header:
+        baseline_boundary = content_type_header.split('boundary=')[-1].strip()
+
+    baseline_response = send_request(
+        url=url,
+        method=method,
+        headers=headers_clean,
+        body=body,
+        timeout=args.timeout,
+        proxies=proxies,
+        allow_redirects=args.follow_redirects,
+    )
+
+    if baseline_response:
+        analyzer.set_baseline(baseline_response.text)
+        Logger.info("基线响应已设置 (长度: {})".format(len(baseline_response.content)))
+    else:
+        Logger.warn("无法获取基线响应，将不使用基线对比")
+
     # Save first few responses for debugging
     debug_response_file = os.path.join(OUTPUT_DIR, 'debug_responses.txt')
     debug_response_count = 5
@@ -306,7 +332,7 @@ def main():
         )
 
         # Analyze response
-        result = analyze_response(response, i + 1)
+        result = analyzer.analyze_response(response, i + 1)
         results.append(result)
 
         # Track errors

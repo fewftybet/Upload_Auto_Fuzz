@@ -1,1 +1,1 @@
-from .analyzer import analyze_response
+from .analyzer import ResponseAnalyzer, analyze_response

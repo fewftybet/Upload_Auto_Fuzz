@@ -1,21 +1,18 @@
 # -*- coding: utf-8 -*-
 """响应分析模块"""
 
-# Keywords that may indicate successful upload
+import re
+
+# Keywords that may indicate successful upload (without page固有内容)
 SUCCESS_KEYWORDS = [
     'uploadsuccess', 'file_save', 'uploaded successfully',
     '文件上传成功', '上传成功', '保存成功',
     'upload ok', 'file uploaded',
-    'upload/', 'uploaded_file', 'file_path',
-    '../upload/', '/upload/',
+    'uploaded_file', 'file_path',
 ]
 
 # Patterns that strongly indicate successful upload (in response body)
 SUCCESS_PATTERNS = [
-    '<img src="../upload/', '<img src="/upload/',
-    'src="../upload/', 'src="/upload/',
-    'href="../upload/', 'href="/upload/',
-    'upload/', 'file_path', 'filepath',
     '文件上传成功', '上传成功',
 ]
 
@@ -46,89 +43,139 @@ STRONG_FAIL_PATTERNS = [
 ]
 
 
-def analyze_response(response, payload_index):
-    """
-    Analyze HTTP response for signs of successful upload.
+class ResponseAnalyzer(object):
+    """响应分析器，支持基线对比机制。"""
 
-    Args:
-        response: requests.Response object
-        payload_index: Payload index number
+    def __init__(self):
+        self.baseline_text = None
+        self.baseline_upload_paths = set()
+        self._baseline_set = False
 
-    Returns:
-        Dict with analysis results
-    """
-    if response is None:
-        return {
-            'index': payload_index,
-            'status': 'ERROR',
-            'status_code': 0,
-            'length': 0,
-            'indication': 'No response',
-        }
+    def set_baseline(self, response_text):
+        """设置基线响应文本（用于对比排除页面固有内容）。"""
+        self.baseline_text = response_text.lower()
+        # 提取基线中已有的 upload 路径
+        self.baseline_upload_paths = set(self._extract_upload_paths(response_text))
+        self._baseline_set = True
 
-    body_lower = response.text.lower()
+    def _extract_upload_paths(self, text):
+        """从响应文本中提取所有 upload/ 相关路径。"""
+        patterns = [
+            r'["\']([^"\']*upload/[^"\']+)["\']',
+            r'src\s*=\s*["\']([^"\']*upload/[^"\']+)["\']',
+            r'href\s*=\s*["\']([^"\']*upload/[^"\']+)["\']',
+        ]
+        paths = set()
+        for pattern in patterns:
+            for match in re.findall(pattern, text, re.IGNORECASE):
+                paths.add(match.lower())
+        return paths
 
-    # Check for strong failure indicators first (definitive)
-    for pattern in STRONG_FAIL_PATTERNS:
-        if pattern.lower() in body_lower:
+    def analyze_response(self, response, payload_index):
+        """
+        Analyze HTTP response for signs of successful upload.
+
+        Args:
+            response: requests.Response object
+            payload_index: Payload index number
+
+        Returns:
+            Dict with analysis results
+        """
+        if response is None:
             return {
                 'index': payload_index,
-                'status': 'OK',
-                'status_code': response.status_code,
-                'length': len(response.content),
-                'indication': 'LIKELY_FAIL',
-                'fail_reason': pattern,
+                'status': 'ERROR',
+                'status_code': 0,
+                'length': 0,
+                'indication': 'No response',
             }
 
-    # Check for strong success indicators
-    for pattern in SUCCESS_PATTERNS:
-        if pattern.lower() in body_lower:
-            return {
-                'index': payload_index,
-                'status': 'OK',
-                'status_code': response.status_code,
-                'length': len(response.content),
-                'indication': 'LIKELY_SUCCESS',
-                'success_reason': pattern,
-            }
+        body = response.text
+        body_lower = body.lower()
 
-    # Check for success indicators
-    success_score = 0
-    fail_score = 0
+        # Check for strong failure indicators first (definitive)
+        for pattern in STRONG_FAIL_PATTERNS:
+            if pattern.lower() in body_lower:
+                return {
+                    'index': payload_index,
+                    'status': 'OK',
+                    'status_code': response.status_code,
+                    'length': len(response.content),
+                    'indication': 'LIKELY_FAIL',
+                    'fail_reason': pattern,
+                }
 
-    for kw in SUCCESS_KEYWORDS:
-        if kw.lower() in body_lower:
-            success_score += 1
+        # Check for strong success indicators
+        for pattern in SUCCESS_PATTERNS:
+            if pattern.lower() in body_lower:
+                return {
+                    'index': payload_index,
+                    'status': 'OK',
+                    'status_code': response.status_code,
+                    'length': len(response.content),
+                    'indication': 'LIKELY_SUCCESS',
+                    'success_reason': pattern,
+                }
 
-    for kw in FAIL_KEYWORDS:
-        if kw.lower() in body_lower:
-            fail_score += 1
+        # Check for new upload paths not in baseline
+        if self._baseline_set:
+            current_paths = set(self._extract_upload_paths(body))
+            new_paths = current_paths - self.baseline_upload_paths
+            # Filter out common navigation/menu upload paths (like /upload/ in nav)
+            real_new_paths = [p for p in new_paths if '../upload/' in p or 'upload/' in p]
+            if real_new_paths:
+                return {
+                    'index': payload_index,
+                    'status': 'OK',
+                    'status_code': response.status_code,
+                    'length': len(response.content),
+                    'indication': 'LIKELY_SUCCESS',
+                    'success_reason': 'new upload path: {}'.format(', '.join(real_new_paths[:3])),
+                }
 
-    # Determine indication
-    if response.status_code == 200:
-        if success_score > 0 and fail_score == 0:
-            indication = 'LIKELY_SUCCESS'
-        elif fail_score > 0:
-            indication = 'LIKELY_FAIL'
+        # Check for success indicators
+        success_score = 0
+        fail_score = 0
+
+        for kw in SUCCESS_KEYWORDS:
+            if kw.lower() in body_lower:
+                success_score += 1
+
+        for kw in FAIL_KEYWORDS:
+            if kw.lower() in body_lower:
+                fail_score += 1
+
+        # Determine indication
+        if response.status_code == 200:
+            if success_score > 0 and fail_score == 0:
+                indication = 'LIKELY_SUCCESS'
+            elif fail_score > 0:
+                indication = 'LIKELY_FAIL'
+            else:
+                indication = 'UNCLEAR'
+        elif response.status_code in [301, 302, 303, 307, 308]:
+            indication = 'REDIRECT'
+        elif response.status_code == 403:
+            indication = 'FORBIDDEN'
+        elif response.status_code == 500:
+            indication = 'SERVER_ERROR'
+        elif response.status_code >= 400:
+            indication = 'CLIENT_ERROR'
         else:
             indication = 'UNCLEAR'
-    elif response.status_code in [301, 302, 303, 307, 308]:
-        indication = 'REDIRECT'
-    elif response.status_code == 403:
-        indication = 'FORBIDDEN'
-    elif response.status_code == 500:
-        indication = 'SERVER_ERROR'
-    elif response.status_code >= 400:
-        indication = 'CLIENT_ERROR'
-    else:
-        indication = 'UNCLEAR'
 
-    return {
-        'index': payload_index,
-        'status': 'OK',
-        'status_code': response.status_code,
-        'length': len(response.content),
-        'indication': indication,
-        'success_score': success_score,
-        'fail_score': fail_score,
-    }
+        return {
+            'index': payload_index,
+            'status': 'OK',
+            'status_code': response.status_code,
+            'length': len(response.content),
+            'indication': indication,
+            'success_score': success_score,
+            'fail_score': fail_score,
+        }
+
+
+# Backward compatibility
+_default_analyzer = ResponseAnalyzer()
+analyze_response = _default_analyzer.analyze_response
