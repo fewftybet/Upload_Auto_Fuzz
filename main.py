@@ -439,11 +439,24 @@ def main():
     # Create output directory
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+    # Parse the raw request (needed for both normal and race mode)
+    method, path, headers, body, host, scheme = parse_raw_request(raw_request)
+    url = '{}://{}{}'.format(scheme, host, path)
+
+    # Remove Host header for requests library
+    headers_clean = {}
+    for k, v in headers.items():
+        if k.lower() not in ('host', 'content-length'):
+            headers_clean[k] = v
+
     # Race mode handling (Pass-18)
     if args.race_mode:
         _run_race_mode(args, headers_clean, body, host, scheme, path, method,
                        payload_template, proxies)
         return
+
+    Logger.info("目标: {} {}".format(method, url))
+    Logger.info("开始 Fuzz 测试...\n")
 
     # Generate payloads
     Logger.info("正在根据模板生成 payload...")
@@ -485,19 +498,6 @@ def main():
                 f.write(payload_text + "\n\n")
         Logger.info("全部 payload 已保存至: {}".format(dry_run_file))
         return
-
-    # Parse the raw request
-    method, path, headers, body, host, scheme = parse_raw_request(raw_request)
-    url = '{}://{}{}'.format(scheme, host, path)
-
-    # Remove Host header for requests library
-    headers_clean = {}
-    for k, v in headers.items():
-        if k.lower() not in ('host', 'content-length'):
-            headers_clean[k] = v
-
-    Logger.info("目标: {} {}".format(method, url))
-    Logger.info("开始 Fuzz 测试...\n")
 
     # Results storage
     results = []
