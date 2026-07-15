@@ -13,3 +13,5 @@ from .webshell_content import WebShellContentStrategy
 from .special_chars import SpecialCharacterStrategy
 from .case_variation import CaseVariationStrategy
 from .double_extension import DoubleExtensionStrategy
+from .save_name import SaveNameBypassStrategy
+from .save_path import SavePathBypassStrategy

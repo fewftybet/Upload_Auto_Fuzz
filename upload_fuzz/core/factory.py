@@ -19,6 +19,8 @@ from ..strategies import (
     SpecialCharacterStrategy,
     CaseVariationStrategy,
     DoubleExtensionStrategy,
+    SaveNameBypassStrategy,
+    SavePathBypassStrategy,
 )
 
 
@@ -44,6 +46,8 @@ class PayloadFactory(object):
             SpecialCharacterStrategy,
             CaseVariationStrategy,
             DoubleExtensionStrategy,
+            SaveNameBypassStrategy,
+            SavePathBypassStrategy,
         ]
 
         for strategy_class in default_strategies:

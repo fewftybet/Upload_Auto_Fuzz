@@ -25,6 +25,7 @@ class FuzzConfig(object):
         'waf_bypass': True,
         'webshell_content': True,
         'config_files': True,
+        'save_path': True,
     }
 
     def __init__(self):

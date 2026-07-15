@@ -22,7 +22,7 @@ class WebShellContentStrategy(FuzzStrategy):
         base_name = filename.rsplit('.', 1)[0] if '.' in filename else filename
 
         content_match = safe_regex_search(
-            r'(Content-Type:[^\r\n]*\r\n\r\n)(.*?)(?:\r\n--|\Z)',
+            r'(Content-Type:[^\r\n]*(?:\r\n|\n){2})(.*?)(?:\r\n--|\n--|\Z)',
             template,
             default=None
         )

@@ -8,15 +8,16 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey?style=flat-square" alt="Platform"/>
 </p>
 
-**Upload Auto Fuzz** 是一款文件上传漏洞自动化 Fuzz 测试工具，通过智能生成变异 Payload 对目标上传接口进行批量测试，快速发现绕过姿势。支持 **14 种绕过策略**、**条件竞争模式**、**WAF 绕过** 和 **多语言 WebShell 生成**。
+**Upload Auto Fuzz** 是一款文件上传漏洞自动化 Fuzz 测试工具，通过智能生成变异 Payload 对目标上传接口进行批量测试，快速发现绕过姿势。支持 **16 种绕过策略**、**条件竞争模式**、**文件包含链式利用** 和 **多语言 WebShell 生成**。
 
 > 适用于：渗透测试 | 安全审计 | CTF 比赛 | upload-labs 靶场练习
 
 ## 核心特性
 
-- **14 种 Fuzz 策略**：后缀绕过、Content-Disposition 变异、Content-Type 伪造、大小写变换、双扩展名、空字节注入、特殊字符、编码绕过、WAF 绕过、Magic Bytes、Windows/Linux 特性、配置文件上传、WebShell 内容变异
+- **16 种 Fuzz 策略**：后缀绕过、Content-Disposition 变异、Content-Type 伪造、大小写变换、双扩展名、空字节注入、特殊字符、编码绕过、WAF 绕过、Magic Bytes、Windows/Linux 特性、配置文件上传、WebShell 内容变异、save_name POST 参数绕过、save_path GET 参数绕过
 - **多语言支持**：PHP / ASP / ASPX / JSP 全系列 WebShell 生成
 - **条件竞争模式**：专为 upload-labs Pass-18 设计，高频并发上传 + 访问，利用文件删除时间窗口
+- **文件包含链式利用**：利用靶场全局 `/include.php` 将上传文件作为 PHP 执行，不受扩展名限制
 - **智能响应分析**：中英文关键词匹配，自动判定上传成功/失败/重定向/服务器错误
 - **模块化架构**：低耦合设计，策略可独立扩展，新增策略仅需实现一个方法
 - **代理支持**：配合 Burp Suite 进行详细请求分析
@@ -27,6 +28,7 @@
 ```
 Upload_Auto_Fuzz-main/
 ├── main.py                          # 入口程序
+├── include_bypass.py                 # 文件包含链式利用脚本 (Pass-11/18)
 ├── input/                            # 输入文件目录
 │   ├── request.txt                   # 原始 HTTP 请求
 │   └── payload.txt                   # 上传部分模板
@@ -54,7 +56,9 @@ Upload_Auto_Fuzz-main/
 │   │   ├── webshell_content.py       # WebShell 内容
 │   │   ├── special_chars.py          # 特殊字符
 │   │   ├── case_variation.py         # 大小写变换
-│   │   └── double_extension.py       # 双扩展名
+│   │   ├── double_extension.py       # 双扩展名
+│   │   ├── save_name.py              # save_name POST 参数绕过
+│   │   └── save_path.py              # save_path GET 参数绕过
 │   ├── http/                          # HTTP 模块
 │   │   ├── __init__.py
 │   │   ├── parser.py                 # 请求解析
@@ -73,13 +77,14 @@ Upload_Auto_Fuzz-main/
 
 ## 功能特性
 
-- **14 种 Fuzz 策略**：后缀绕过、Content-Disposition 变异、Content-Type 伪造、大小写变换、双扩展名、空字节注入、特殊字符、编码绕过、WAF 绕过、Magic Bytes、Windows/Linux 特性、配置文件、WebShell 内容等
+- **16 种 Fuzz 策略**：后缀绕过、Content-Disposition 变异、Content-Type 伪造、大小写变换、双扩展名、空字节注入、特殊字符、编码绕过、WAF 绕过、Magic Bytes、Windows/Linux 特性、配置文件、WebShell 内容、save_name POST 参数绕过、save_path GET 参数绕过
 - **多语言支持**：PHP / ASP / ASPX / JSP
 - **智能响应分析**：自动判定上传成功/失败，支持中英文关键词匹配
 - **进度条显示**：简洁的终端输出，进度条 + 错误计数
 - **调试模式**：自动保存前 5 个响应包用于排查问题
 - **结果自动保存**：疑似绕过的 Payload 保存到 `output/` 目录
 - **模块化架构**：低耦合设计，策略可独立扩展
+- **文件包含链式利用**：通过 `/include.php` 将任意后缀的上传文件作为 PHP 执行
 
 ## 安装
 
@@ -150,6 +155,7 @@ python3 main.py -r myreq.txt -p mypay.txt
 | `--race-mode` | | 条件竞争模式（Pass-18） | 否 |
 | `--race-threads` | | 条件竞争并发线程数 | 20 |
 | `--race-rounds` | | 条件竞争上传轮数 | 50 |
+| `--include` | | 文件包含链式利用（Pass-11/18） | 否 |
 
 ### 使用示例
 
@@ -172,8 +178,8 @@ python3 main.py --max-payloads 100 --delay 0.5
 # 仅生成 Payload 不发送 (试运行)
 python3 main.py --dry-run
 
-# 仅启用 Content-Type 和后缀策略
-python3 main.py --enable-strategies content_type suffix
+# 仅启用 save_name 和 save_path 策略
+python3 main.py --enable-strategies save_name save_path
 
 # 禁用特定策略
 python3 main.py --disable-strategies webshell_content
@@ -183,9 +189,13 @@ python3 main.py -o output/result.txt
 
 # 详细模式
 python3 main.py -v
+
+# 文件包含链式利用 (Pass-11/18)
+python3 include_bypass.py
+python3 include_bypass.py --level 11
 ```
 
-### 14 种 Fuzz 策略
+### 16 种 Fuzz 策略
 
 | 策略名 | 说明 |
 |--------|------|
@@ -203,6 +213,8 @@ python3 main.py -v
 | `waf_bypass` | WAF 绕过 (分块传输、注释混淆等) |
 | `webshell_content` | WebShell 内容变异 |
 | `config_files` | 配置文件上传 (.htaccess、web.config 等) |
+| `save_name` | save_name POST 参数注入绕过 (Pass-19/20) |
+| `save_path` | save_path GET 参数路径控制绕过 (Pass-11) |
 
 ## 输出文件
 
@@ -273,6 +285,53 @@ python3 main.py --race-mode --race-threads 50 --race-rounds 100
 1. 检查 `shell.php` 是否存在（返回 200）
 2. POST 请求 `shell.php` 执行 `echo "RACE_OK"` 确认 PHP 可执行
 3. 成功则提示 shell.php 的 URL 连接信息
+
+## 文件包含链式利用（Pass-11/18）
+
+`include_bypass.py` 利用靶场全局 `/include.php` 文件包含漏洞，将上传文件作为 PHP 执行。
+
+### 原理
+
+`/include.php` 存在文件包含漏洞：
+```php
+$file = $_GET['file'];
+include $file;
+```
+
+无论上传文件后缀是什么（.jpg/.txt/.gif），`include` 均将文件内容作为 PHP 代码执行。
+
+### Pass-11 绕过
+
+1. `?save_path=../upload` 控制上传目录
+2. 上传含 PHP 代码的 `test.jpg`
+3. `include.php?file=upload/<timestamp>.jpg` 包含执行
+4. PHP 代码创建持久化 `shell.php`
+
+### Pass-18 绕过
+
+1. 白名单（无 PHP）内上传 `cmd.txt` 含 PHP 代码
+2. `include.php?file=upload<timestamp>.txt` 包含执行
+3. PHP 代码 `file_put_contents` 创建 `shell.php` 后门
+
+### 使用方式
+
+```bash
+# 测试 Pass-11 和 Pass-18
+python3 include_bypass.py
+
+# 仅测试 Pass-11
+python3 include_bypass.py --level 11
+
+# 仅测试 Pass-18
+python3 include_bypass.py --level 18
+```
+
+### 验证
+
+成功后自动验证：
+1. 包含执行返回 `INCLUDE_OK`
+2. `shell.php` 创建成功
+3. POST `shell.php` 执行 `echo "SHELL_OK"` 确认 PHP 可执行
 
 ## 注意事项
 

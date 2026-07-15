@@ -42,7 +42,7 @@ class ConfigFileStrategy(FuzzStrategy):
             return
 
         content_match = safe_regex_search(
-            r'(Content-Type:[^\r\n]*\r\n\r\n)(.*?)(?:\r\n--|\Z)',
+            r'(Content-Type:[^\r\n]*(?:\r\n|\n){2})(.*?)(?:\r\n--|\n--|\Z)',
             template,
             default=None
         )
