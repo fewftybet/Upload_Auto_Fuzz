@@ -1,0 +1,34 @@
+[project]
+name = "upload-auto-fuzz"
+version = "2.0.0"
+description = "文件上传漏洞自动化 Fuzz 测试工具 - 支持14种绕过策略、条件竞争、WAF绕过、多语言WebShell生成"
+readme = "README.md"
+authors = [
+    {name = "Diger_Young", email = "1565118064@qq.com"},
+]
+license = {text = "MIT"}
+keywords = [
+    "security", "fuzzing", "penetration-testing", "web-security",
+    "file-upload", "vulnerability-scanner", "cybersecurity",
+    "waf-bypass", "pentest-tool", "upload-labs",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Natural Language :: Chinese (Simplified)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: Software Development :: Testing",
+]
+requires-python = ">=3.14"
+dependencies = [
+    "requests>=2.34.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/fewftybet/Upload_Auto_Fuzz"
+Repository = "https://github.com/fewftybet/Upload_Auto_Fuzz"
+"Bug Tracker" = "https://github.com/fewftybet/Upload_Auto_Fuzz/issues"

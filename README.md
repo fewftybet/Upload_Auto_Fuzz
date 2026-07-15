@@ -1,6 +1,26 @@
 # Upload Auto Fuzz
 
-文件上传漏洞自动化 Fuzz 测试工具，通过智能生成变异 Payload 对目标上传接口进行批量测试，快速发现绕过姿势。
+<p align="center">
+  <a href="https://github.com/fewftybet/Upload_Auto_Fuzz"><img src="https://img.shields.io/github/stars/fewftybet/Upload_Auto_Fuzz?style=flat-square&logo=github" alt="GitHub Stars"/></a>
+  <a href="https://github.com/fewftybet/Upload_Auto_Fuzz/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="License"/></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.14+-blue.svg?style=flat-square&logo=python" alt="Python"/></a>
+  <img src="https://img.shields.io/badge/status-beta-yellow.svg?style=flat-square" alt="Status"/>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey?style=flat-square" alt="Platform"/>
+</p>
+
+**Upload Auto Fuzz** 是一款文件上传漏洞自动化 Fuzz 测试工具，通过智能生成变异 Payload 对目标上传接口进行批量测试，快速发现绕过姿势。支持 **14 种绕过策略**、**条件竞争模式**、**WAF 绕过** 和 **多语言 WebShell 生成**。
+
+> 适用于：渗透测试 | 安全审计 | CTF 比赛 | upload-labs 靶场练习
+
+## 核心特性
+
+- **14 种 Fuzz 策略**：后缀绕过、Content-Disposition 变异、Content-Type 伪造、大小写变换、双扩展名、空字节注入、特殊字符、编码绕过、WAF 绕过、Magic Bytes、Windows/Linux 特性、配置文件上传、WebShell 内容变异
+- **多语言支持**：PHP / ASP / ASPX / JSP 全系列 WebShell 生成
+- **条件竞争模式**：专为 upload-labs Pass-18 设计，高频并发上传 + 访问，利用文件删除时间窗口
+- **智能响应分析**：中英文关键词匹配，自动判定上传成功/失败/重定向/服务器错误
+- **模块化架构**：低耦合设计，策略可独立扩展，新增策略仅需实现一个方法
+- **代理支持**：配合 Burp Suite 进行详细请求分析
+- **试运行模式**：生成 Payload 不发送，提前预览测试内容
 
 ## 项目结构
 
@@ -261,6 +281,14 @@ python3 main.py --race-mode --race-threads 50 --race-rounds 100
 - 使用 `--delay` 参数控制请求频率，避免对目标造成过大压力
 - 通过 `--proxy` 参数配合 Burp Suite 等工具进行详细分析
 
+## 相关推荐
+
+- [upload-labs](https://github.com/c0ny1/upload-labs) - 文件上传漏洞靶场（Pass-18 条件竞争）
+- [Burp Suite](https://portswigger.net/burp) - 配合代理进行请求分析
+- [渗透测试工具集](https://github.com/topics/pentest-tools)
+
 ## Author
 
-Diger_Young
+**Diger_Young**
+
+> 项目地址: [https://github.com/fewftybet/Upload_Auto_Fuzz](https://github.com/fewftybet/Upload_Auto_Fuzz)
